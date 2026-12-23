@@ -19,7 +19,7 @@ jobs:
           - os: windows-latest
             label: windows
             binary: GitHubIndexer-windows.exe
-          - os: macos-latest
+          - os: macos-13
             label: macos
             binary: GitHubIndexer-macos
           - os: ubuntu-latest
