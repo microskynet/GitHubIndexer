@@ -510,6 +510,24 @@ class LogDialog(QDialog):
         layout.addWidget(buttons)
 
 
+class AboutDialog(QDialog):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(t("dlg_about_title"))
+        self.setMinimumWidth(560)
+        layout = QVBoxLayout(self)
+        label = QLabel(t("about_text"))
+        label.setTextFormat(Qt.TextFormat.RichText)
+        label.setOpenExternalLinks(True)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        buttons.accepted.connect(self.accept)
+        _set_button_texts(buttons)
+        layout.addWidget(buttons)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, store: Store) -> None:
         super().__init__()
@@ -1356,7 +1374,7 @@ class MainWindow(QMainWindow):
         LogDialog(self._logs, self).exec()
 
     def show_about(self) -> None:
-        QMessageBox.about(self, t("dlg_about_title"), t("about_text"))
+        AboutDialog(self).exec()
 
     def closeEvent(self, event: Any) -> None:
         self.fetch_manager.shutdown()

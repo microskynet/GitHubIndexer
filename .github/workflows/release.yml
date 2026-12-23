@@ -19,12 +19,18 @@ jobs:
           - os: windows-latest
             label: windows
             binary: GitHubIndexer-windows.exe
+            icon_file: icon.ico
+            icon_flag: "--icon icon.ico"
           - os: macos-13
             label: macos
             binary: GitHubIndexer-macos
+            icon_file: icon.icns
+            icon_flag: "--icon icon.icns"
           - os: ubuntu-latest
             label: linux
             binary: GitHubIndexer-linux
+            icon_file: icon.png
+            icon_flag: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -39,25 +45,23 @@ jobs:
       - name: Build exe
         shell: bash
         run: |
-          ICON_FLAG=""
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            ICON_FLAG="--icon icon.ico"
-          fi
-          pyinstaller --noconfirm --onefile --windowed $ICON_FLAG \
+          pyinstaller --noconfirm --onefile --windowed ${{ matrix.icon_flag }} \
             --name GitHubIndexer-${{ matrix.label }} \
             main.py
 
       - name: Package artifact
         shell: bash
         run: |
+          cp "${{ matrix.icon_file }}" dist/
           cd dist
-          tar -czf "GitHubIndexer-${{ matrix.label }}.tar.gz" "${{ matrix.binary }}"
+          tar -czf "GitHubIndexer-${{ matrix.label }}.tar.gz" "${{ matrix.binary }}" "${{ matrix.icon_file }}"
 
       - uses: actions/upload-artifact@v4
         with:
           name: GitHubIndexer-${{ matrix.label }}
           path: |
             dist/${{ matrix.binary }}
+            dist/${{ matrix.icon_file }}
             dist/GitHubIndexer-${{ matrix.label }}.tar.gz
 
   release:

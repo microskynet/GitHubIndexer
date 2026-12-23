@@ -8,6 +8,8 @@
 
 A cross-platform desktop application for organizing the GitHub repositories you follow in a spreadsheet-like view: group them, fetch live metadata, and keep your own notes.
 
+![GitHubIndexer screenshot](docs/screenshot.png)
+
 ## Features
 
 | Column | Description |
@@ -32,9 +34,9 @@ Pre-built binaries are published on the [Releases](https://github.com/microskyne
 
 | Platform | Asset | How to run |
 | --- | --- | --- |
-| Windows (x86_64) | `GitHubIndexer-windows.exe` (also `.tar.gz`) | Double-click the `.exe`. Windowed build with an embedded icon and no console window; you can place it on the desktop or in the Start Menu. Windows SmartScreen may warn about an unsigned executable. |
-| macOS (x86_64) | `GitHubIndexer-macos` (also `.tar.gz`) | Run `chmod +x GitHubIndexer-macos` and launch it. Built on `macos-13` (Intel); on Apple Silicon it runs via Rosetta 2. If Gatekeeper blocks the unsigned app, run `xattr -d com.apple.quarantine GitHubIndexer-macos`. |
-| Linux (x86_64) | `GitHubIndexer-linux` (also `.tar.gz`) | Run `chmod +x GitHubIndexer-linux` inside a desktop session (X11/Wayland). If Qt runtime libraries are missing, install your distribution's Qt6/XCB packages. |
+| Windows (x86_64) | `GitHubIndexer-windows.exe` (also `.tar.gz`, includes `icon.ico`) | Double-click the `.exe`. Windowed build with an embedded icon and no console window; you can place it on the desktop or in the Start Menu. Windows SmartScreen may warn about an unsigned executable. |
+| macOS (x86_64) | `GitHubIndexer-macos` (also `.tar.gz`, includes `icon.icns`) | Run `chmod +x GitHubIndexer-macos` and launch it. Built on `macos-13` (Intel) with a macOS-standard `.icns` icon; on Apple Silicon it runs via Rosetta 2. If Gatekeeper blocks the unsigned app, run `xattr -d com.apple.quarantine GitHubIndexer-macos`. |
+| Linux (x86_64) | `GitHubIndexer-linux` (also `.tar.gz`, includes `icon.png`) | Run `chmod +x GitHubIndexer-linux` inside a desktop session (X11/Wayland); use the bundled 512×512 `icon.png` for a `.desktop` launcher or AppImage. If Qt runtime libraries are missing, install your distribution's Qt6/XCB packages. |
 
 ## Building from Source
 
@@ -53,11 +55,19 @@ Package as a single-file, windowed executable with PyInstaller:
 pyinstaller --noconfirm --onefile --windowed --icon icon.ico --name GitHubIndexer main.py
 ```
 
-**macOS / Linux** (the `.ico` icon is only used on Windows):
+**macOS** (uses the macOS-standard `icon.icns`):
+
+```bash
+pyinstaller --noconfirm --onefile --windowed --icon icon.icns --name GitHubIndexer main.py
+```
+
+**Linux** (ELF binaries do not embed icons; `icon.png` is provided for desktop launchers):
 
 ```bash
 pyinstaller --noconfirm --onefile --windowed --name GitHubIndexer main.py
 ```
+
+All three icon formats (`icon.ico`, `icon.icns`, `icon.png`) can be regenerated from the same drawing with `python make_icon.py`.
 
 The CI workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) runs these builds on `windows-latest`, `macos-13`, and `ubuntu-latest`, then attaches all platform binaries and `.tar.gz` archives to the GitHub Release for the tag. It can also be triggered manually via **Run workflow**.
 
@@ -86,7 +96,8 @@ The app uses the unauthenticated GitHub REST API (60 requests per hour) — no t
 - `github_api.py` — GitHub API client and background fetch worker
 - `storage.py` — JSON persistence, cross-platform data paths, and group/item management
 - `i18n.py` — Chinese/English string catalog and runtime language switching
-- `make_icon.py` / `icon.ico` — application icon (used by the Windows build)
+- `make_icon.py` / `icon.ico`, `icon.icns`, `icon.png` — icon generator and platform icons (Windows / macOS / Linux)
+- `docs/screenshot.png` — application screenshot
 - `build.bat` — Windows PyInstaller packaging script
 - `GitHubIndexer.spec` — PyInstaller spec file
 - `.github/workflows/release.yml` — cross-platform build & release workflow

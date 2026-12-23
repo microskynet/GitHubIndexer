@@ -178,12 +178,15 @@ STRINGS: dict[str, dict[str, str]] = {
         "dlg_change_dir_failed": "更改目录失败",
         "dlg_about_title": "关于 GitHub 项目索引",
         "about_text": (
-            "GitHub 项目索引 v1.0\n\n"
-            "• 左侧分组可随时新增 / 重命名 / 删除\n"
-            "• 点击「作者/项目名称」直达 GitHub 仓库\n"
-            "• Star、当前版本（Release 优先，回退 Tag）、更新日期（最后推送）实时抓取\n"
-            "• 双击「简介」直接编辑，搜索框可检索项目名与简介\n"
-            "• 支持中文 / English 界面切换，数据保存在本地 JSON 文件\n"
+            "<b>GitHub 项目索引 v1.0</b><br><br>"
+            "作者：<a href=\"https://github.com/microskynet\">microskynet</a>　·　"
+            "仓库：<a href=\"https://github.com/microskynet/GitHubIndexer\">"
+            "github.com/microskynet/GitHubIndexer</a><br><br>"
+            "• 左侧分组可随时新增 / 重命名 / 删除<br>"
+            "• 点击「作者/项目名称」直达 GitHub 仓库<br>"
+            "• Star、当前版本（Release 优先，回退 Tag）、更新日期（最后推送）实时抓取<br>"
+            "• 双击「简介」直接编辑，搜索框可检索项目名与简介<br>"
+            "• 支持中文 / English 界面切换，数据保存在本地 JSON 文件<br>"
             "• 可在「更多 → 打开数据目录」中打开或更改数据位置"
         ),
 
@@ -370,12 +373,15 @@ STRINGS: dict[str, dict[str, str]] = {
         "dlg_change_dir_failed": "Failed to Change Directory",
         "dlg_about_title": "About GitHubIndexer",
         "about_text": (
-            "GitHubIndexer v1.0\n\n"
-            "• Add, rename, and delete groups in the sidebar\n"
-            "• Click Owner / Repo to open the repository on GitHub\n"
-            "• Stars, latest version (Release first, then Tag), and push date are fetched live\n"
-            "• Double-click a Note cell to edit; the search box filters repos and notes\n"
-            "• Switch between 中文 / English at any time; data is stored in a local JSON file\n"
+            "<b>GitHubIndexer v1.0</b><br><br>"
+            "Author: <a href=\"https://github.com/microskynet\">microskynet</a>　·　"
+            "Repository: <a href=\"https://github.com/microskynet/GitHubIndexer\">"
+            "github.com/microskynet/GitHubIndexer</a><br><br>"
+            "• Add, rename, and delete groups in the sidebar<br>"
+            "• Click Owner / Repo to open the repository on GitHub<br>"
+            "• Stars, latest version (Release first, then Tag), and push date are fetched live<br>"
+            "• Double-click a Note cell to edit; the search box filters repos and notes<br>"
+            "• Switch between 中文 / English at any time; data is stored in a local JSON file<br>"
             "• Use More → Open Data Directory to view or relocate your data"
         ),
 

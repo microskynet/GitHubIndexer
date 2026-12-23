@@ -1,5 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import sys
+
+if sys.platform == "win32":
+    icon = ["icon.ico"]
+elif sys.platform == "darwin":
+    icon = ["icon.icns"]
+else:
+    icon = None
 
 a = Analysis(
     ['main.py'],
@@ -35,5 +43,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['icon.ico'],
+    icon=icon,
 )

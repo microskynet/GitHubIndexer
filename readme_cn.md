@@ -8,15 +8,17 @@
 
 一个跨平台桌面工具，像 Excel 表格一样整理你关注的 GitHub 仓库，分组管理、实时抓取、简介自由编辑。支持 Windows、macOS、Linux 三平台独立打包发布。
 
+![GitHubIndexer 运行截图](docs/screenshot.png)
+
 ## 下载与运行
 
 预编译版本发布在 [Releases](https://github.com/microskynet/GitHubIndexer/releases) 页面，由 GitHub Actions 在推送 `v*` 标签时自动为三个平台构建：
 
 | 平台 | 文件名 | 运行方式 |
 | --- | --- | --- |
-| Windows (x86_64) | `GitHubIndexer-windows.exe`（另附 `.tar.gz`） | 双击 `.exe` 即可运行；无控制台窗口、内嵌应用图标，可直接放到桌面或开始菜单（未签名程序可能触发 SmartScreen 提示） |
-| macOS (x86_64) | `GitHubIndexer-macos`（另附 `.tar.gz`） | 执行 `chmod +x GitHubIndexer-macos` 后运行；构建于 `macos-13`（Intel），Apple Silicon 可通过 Rosetta 2 运行；若被 Gatekeeper 拦截，可执行 `xattr -d com.apple.quarantine GitHubIndexer-macos` |
-| Linux (x86_64) | `GitHubIndexer-linux`（另附 `.tar.gz`） | 执行 `chmod +x GitHubIndexer-linux` 后在桌面环境（X11/Wayland）中运行；若提示缺少 Qt 运行库，请安装发行版对应的 Qt6/XCB 包 |
+| Windows (x86_64) | `GitHubIndexer-windows.exe`（另附 `.tar.gz`，含 `icon.ico`） | 双击 `.exe` 即可运行；无控制台窗口、内嵌应用图标，可直接放到桌面或开始菜单（未签名程序可能触发 SmartScreen 提示） |
+| macOS (x86_64) | `GitHubIndexer-macos`（另附 `.tar.gz`，含 `icon.icns`） | 执行 `chmod +x GitHubIndexer-macos` 后运行；构建于 `macos-13`（Intel）并内嵌 macOS 标准 `.icns` 图标，Apple Silicon 可通过 Rosetta 2 运行；若被 Gatekeeper 拦截，可执行 `xattr -d com.apple.quarantine GitHubIndexer-macos` |
+| Linux (x86_64) | `GitHubIndexer-linux`（另附 `.tar.gz`，含 `icon.png`） | 执行 `chmod +x GitHubIndexer-linux` 后在桌面环境（X11/Wayland）中运行；随包附 512×512 `icon.png`，可用于 `.desktop` 启动器或 AppImage；若提示缺少 Qt 运行库，请安装发行版对应的 Qt6/XCB 包 |
 
 ## 从源码运行与打包
 
@@ -30,7 +32,10 @@ python main.py          # 直接运行源码
 使用 PyInstaller 打包为单文件、无控制台窗口的可执行程序：
 
 - **Windows**：双击 `build.bat`，或在命令提示符 / PowerShell 中执行 `pyinstaller --noconfirm --onefile --windowed --icon icon.ico --name GitHubIndexer main.py`，生成 `dist\GitHubIndexer.exe`
-- **macOS / Linux**：执行 `pyinstaller --noconfirm --onefile --windowed --name GitHubIndexer main.py`（`.ico` 图标仅用于 Windows 构建）
+- **macOS**：执行 `pyinstaller --noconfirm --onefile --windowed --icon icon.icns --name GitHubIndexer main.py`（使用 macOS 标准 `.icns` 图标）
+- **Linux**：执行 `pyinstaller --noconfirm --onefile --windowed --name GitHubIndexer main.py`（ELF 可执行文件不内嵌图标，随包提供 `icon.png` 供桌面启动器使用）
+
+三种图标格式（`icon.ico`、`icon.icns`、`icon.png`）均由同一套绘制代码生成，运行 `python make_icon.py` 即可重新生成。
 
 CI 工作流 [`.github/workflows/release.yml`](.github/workflows/release.yml) 会在 `windows-latest`、`macos-13`、`ubuntu-latest` 上执行相同的构建，并将各平台可执行文件与 `.tar.gz` 压缩包一并发布到 GitHub Release；也支持手动触发。
 
@@ -75,7 +80,8 @@ CI 工作流 [`.github/workflows/release.yml`](.github/workflows/release.yml) �
 - `github_api.py` — GitHub API 客户端与后台抓取线程
 - `storage.py` — JSON 持久化、跨平台数据路径与分组/条目管理
 - `i18n.py` — 中英文词条与运行时语言切换
-- `make_icon.py` / `icon.ico` — 应用图标（Windows 构建使用）
+- `make_icon.py` / `icon.ico`、`icon.icns`、`icon.png` — 图标生成脚本与三平台图标（Windows / macOS / Linux）
+- `docs/screenshot.png` — 应用运行截图
 - `build.bat` — Windows PyInstaller 打包脚本
 - `GitHubIndexer.spec` — PyInstaller 配置文件
 - `.github/workflows/release.yml` — 跨平台构建与发布工作流
