@@ -1,44 +1,90 @@
-# GitHub 项目索引
+# GitHubIndexer
 
-一个 Windows 桌面小工具，像 Excel 表格一样整理你关注的 GitHub 仓库，分组管理、实时抓取、简介自由编辑。
+> **中文文档：[中文](readme_cn.md)** ｜ English
 
-## 启动
+[![Build & Release](https://github.com/microskynet/GitHubIndexer/actions/workflows/release.yml/badge.svg)](https://github.com/microskynet/GitHubIndexer/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](README.md)
 
-- 开发运行：`python main.py`
-- 打包成独立 exe：双击 `build.bat`，生成 `dist\GitHubIndexer.exe`（无控制台窗口，带图标，可直接放到桌面或开始菜单）
+A cross-platform desktop application for organizing the GitHub repositories you follow in a spreadsheet-like view: group them, fetch live metadata, and keep your own notes.
 
-## 功能
+## Features
 
-| 栏位 | 说明 |
+| Column | Description |
 | --- | --- |
-| 作者/项目名称 | 蓝色无下划线链接，单击打开默认浏览器直达 `https://github.com/作者/项目` |
-| Star | 从 GitHub API 实时抓取，按数字排序 |
-| 当前版本 | 最新 Release 标签；无 Release 时回退最新 Tag；都没有显示 `—` |
-| 更新日期 | 仓库最后推送时间（`pushed_at`），按本地日期 `YYYY-MM-DD` 显示 |
-| 简介 | 首次添加时自动带入 GitHub 仓库描述，之后完全由你编辑（建议约 100 字，上限 200 字）；双击单元格直接编辑，右键可打开大输入框 |
+| Owner/Repo | Clickable link that opens `https://github.com/<owner>/<repo>` in your default browser |
+| Stars | Fetched live from the GitHub API, sortable numerically |
+| Current Version | Latest Release tag; falls back to the latest Tag, or `—` if neither exists |
+| Updated | Last push time (`pushed_at`), displayed in local time as `YYYY-MM-DD` |
+| Note | Prefilled from the GitHub repository description on first add, then fully editable (recommended ~100 characters, limit 200); double-click a cell to edit inline, or right-click for a larger editor |
 
-- **分组**：左侧类似 v2rayN 的分组栏，可用工具栏「◧ 分组栏」或 `Ctrl+B` 向左收起 / 向右展开，收起后点击左边缘窄条亦可展开；开关状态与当前激活分组均会在下次启动时恢复。可随时「新增 / 重命名 / 删除」分组，每个项目归属一个分组，可在表格右键「移动到分组」，删除分组时其中的项目会安全移至「未分组」。
-- **搜索**：顶部搜索框实时过滤当前分组内的项目名、版本与简介。
-- **添加/删除**：`＋ 添加项目` 打开时自动读取剪贴板并识别 `owner/repo`、`github.com/owner/repo` 或任意文本中的完整 GitHub 仓库链接；所属分组默认是当前激活的分组，添加后立即实时刷新该条数据；若项目已存在会询问「该项目已存在，是否更新该条目？」，确认后按弹窗所选分组更新并重新抓取，保留已编辑的简介；选中行按 `Delete` 删除索引条目（不会动 GitHub 仓库）。
-- **刷新**：`F5` 刷新选中，`Ctrl+F5` 刷新全部，行右键可单独刷新；后台线程顺序请求，支持 ETag 条件请求，额度不足会自动跳过并提示。
-- **主题与数据**：工具栏可切换深色/浅色；「更多」菜单可导出 CSV、打开数据目录…、查看抓取日志、开启启动时自动刷新过期数据。
-- **健壮性**：同时只允许一个实例（重复双击 exe 会激活已有窗口，避免多进程抢写同一份数据）；数据损坏时自动备份并逐条抢救合法条目，兼容带 BOM 的 JSON，遇到 OneDrive/杀软短暂锁文件会重试并提示；抓取途中新增或刷新会排队执行，编辑简介时后台刷新不会打断输入；网络卡死时也能正常关闭窗口。
+- **Groups**: A collapsible sidebar (toolbar `◧ Groups` or `Ctrl+B`; click the narrow strip on the left edge to reopen). Sidebar visibility and the active group are restored on restart. Add / rename / delete groups freely, move items via the table context menu, and deleting a group safely moves its items to *Ungrouped*.
+- **Search**: The top search box filters repository name, version, and note within the current group in real time.
+- **Add / Remove**: **+ Add Repo** reads the clipboard when opened and recognizes `owner/repo`, `github.com/owner/repo`, or a full GitHub repository URL inside arbitrary text. The new item joins the active group and is refreshed immediately. If it already exists, you are asked whether to update it (using the group chosen in the dialog, re-fetching metadata while preserving your note). Select a row and press `Delete` to remove the index entry — the GitHub repository itself is never touched.
+- **Refresh**: `F5` refreshes the selection, `Ctrl+F5` refreshes all items, and the row context menu refreshes a single item. Requests run sequentially in a background thread with ETag conditional requests; when the API quota runs low, refresh skips gracefully with a notice.
+- **Theme & Data**: Switch between dark and light themes from the toolbar; the **More** menu offers CSV export, opening/changing the data directory, fetch logs, and automatic refresh of stale data on startup.
+- **Reliability**: Single-instance enforcement (launching a second copy activates the existing window instead of racing on the same data file); automatic backup and per-entry recovery of corrupted JSON, including BOM-prefixed files; retry on transient file locks from cloud sync or antivirus; queued refresh requests and background updates that never interrupt note editing; closes cleanly even when the network hangs.
 
-## 数据存储
+## Downloads
 
-本地 JSON：默认 `C:\Users\<用户名>\OneDrive\文档\GitHubIndexer\data.json`（与「默认项目」平级，存放在 OneDrive 上不易丢失），原子写入，损坏时自动备份为 `data.json.bak` 并尽量保留仍可解析的条目；首次运行会自动把旧版 `%APPDATA%\GitHubIndexer\data.json` 的数据迁移过来。CSV 导出会转义以 `= + - @` 开头的文本，防止 Excel 公式注入。
+Pre-built binaries are published on the [Releases](https://github.com/microskynet/GitHubIndexer/releases) page for three platforms, built automatically by GitHub Actions whenever a `v*` tag is pushed:
 
-通过「更多 → 打开数据目录…」可直接在资源管理器中打开该目录，或输入 / 选择其他文件夹后点「更改目录」把数据迁过去，位置会被记住；左侧分组栏与右侧表格之间的分割线上有「◂」收拢按钮，收起后左边缘的「▸」可再次展开。
+| Platform | Asset | How to run |
+| --- | --- | --- |
+| Windows (x86_64) | `GitHubIndexer-windows.exe` (also `.tar.gz`) | Double-click the `.exe`. Windowed build with an embedded icon and no console window; you can place it on the desktop or in the Start Menu. Windows SmartScreen may warn about an unsigned executable. |
+| macOS (x86_64) | `GitHubIndexer-macos` (also `.tar.gz`) | Run `chmod +x GitHubIndexer-macos` and launch it. Built on `macos-13` (Intel); on Apple Silicon it runs via Rosetta 2. If Gatekeeper blocks the unsigned app, run `xattr -d com.apple.quarantine GitHubIndexer-macos`. |
+| Linux (x86_64) | `GitHubIndexer-linux` (also `.tar.gz`) | Run `chmod +x GitHubIndexer-linux` inside a desktop session (X11/Wayland). If Qt runtime libraries are missing, install your distribution's Qt6/XCB packages. |
 
-## API 额度说明
+## Building from Source
 
-程序使用 GitHub 未认证 REST API（每小时 60 次请求），无需 Token。状态栏会显示剩余额度。未变化的仓库只发 1 次条件请求，版本信息在仓库未变动且 7 天内查过时不会重复请求，因此日常刷新很省额度。若确实需要更高额度，可在 GitHub 设置中生成只读 Token 并自行扩展 `github_api.py` 的请求头。
+Requirements: Python 3.13 and a graphical desktop environment.
 
-## 文件结构
+```bash
+pip install PyQt6 pyinstaller
+python main.py          # run directly from source
+```
 
-- `main.py` — 程序入口
-- `ui.py` — 主窗口、分组树、表格、对话框与样式
-- `github_api.py` — GitHub API 客户端与后台抓取线程
-- `storage.py` — JSON 持久化与分组/条目管理
-- `make_icon.py` / `icon.ico` — 应用图标
-- `build.bat` — PyInstaller 打包脚本
+Package as a single-file, windowed executable with PyInstaller:
+
+**Windows** (double-click `build.bat`, or run in Command Prompt / PowerShell):
+
+```bat
+pyinstaller --noconfirm --onefile --windowed --icon icon.ico --name GitHubIndexer main.py
+```
+
+**macOS / Linux** (the `.ico` icon is only used on Windows):
+
+```bash
+pyinstaller --noconfirm --onefile --windowed --name GitHubIndexer main.py
+```
+
+The CI workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) runs these builds on `windows-latest`, `macos-13`, and `ubuntu-latest`, then attaches all platform binaries and `.tar.gz` archives to the GitHub Release for the tag. It can also be triggered manually via **Run workflow**.
+
+## Data Storage
+
+Your index is stored in a local `data.json` file and written atomically. If the file becomes corrupted, it is backed up as `data.json.bak` and valid entries are recovered. Use **More → Open Data Directory…** to open the folder or **Change Directory** to relocate your data (the choice is remembered). You can also set the `GITHUB_INDEXER_DATA` environment variable to specify a directory. On Windows, an existing `%APPDATA%\GitHubIndexer\data.json` is migrated automatically on first run.
+
+CSV exports escape text beginning with `= + - @` to prevent spreadsheet formula injection.
+
+## GitHub API Rate Limits
+
+The app uses the unauthenticated GitHub REST API (60 requests per hour) — no token required — and shows the remaining quota in the status bar. Unchanged repositories need only one conditional request, and version lookups are cached for 7 days while a repository has not changed, so routine refreshes use very little quota. If you need a higher limit, create a read-only token in GitHub settings and add it to the request headers in `github_api.py`.
+
+## Project Structure
+
+- `main.py` — application entry point and single-instance handling
+- `ui.py` — main window, group tree, editable table, dialogs, and styling
+- `github_api.py` — GitHub API client and background fetch worker
+- `storage.py` — JSON persistence and group/item management
+- `make_icon.py` / `icon.ico` — application icon (used by the Windows build)
+- `build.bat` — Windows PyInstaller packaging script
+- `GitHubIndexer.spec` — PyInstaller spec file
+- `.github/workflows/release.yml` — cross-platform build & release workflow
+
+## License
+
+Released under the [MIT License](LICENSE) — free to use, modify, and distribute.
+
+---
+
+**[中文文档](readme_cn.md)** | English

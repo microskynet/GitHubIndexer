@@ -1,4 +1,4 @@
-"""主界面：左侧分组树（v2rayN 风格）+ 右侧可编辑项目表格。"""
+"""主界面：左侧分组树 + 右侧可编辑项目表格。"""
 
 from __future__ import annotations
 
@@ -1227,7 +1227,7 @@ class MainWindow(QMainWindow):
             "• 点击「作者/项目名称」直达 GitHub 仓库\n"
             "• Star、当前版本（Release 优先，回退 Tag）、更新日期（最后推送）实时抓取\n"
             "• 双击「简介」直接编辑，搜索框可检索项目名与简介\n"
-            "• 数据默认保存在 OneDrive：文档\\GitHubIndexer\\data.json，可在「更多 → 打开数据目录」中打开或更改位置",
+            "• 数据保存在本地 JSON 文件，可在「更多 → 打开数据目录」中打开或更改位置",
         )
 
     def closeEvent(self, event: Any) -> None:

@@ -28,14 +28,14 @@ def config_file() -> Path:
 
 
 def default_data_dir() -> Path:
-    """默认放在 OneDrive 文档下、与「默认项目」平级的 GitHubIndexer 目录。"""
+    """默认数据目录：OneDrive 文档下的 GitHubIndexer 目录。"""
     if getattr(sys, "frozen", False):
-        # 打包后的 exe 可能放在任意位置，仍固定写回 OneDrive 的同一份数据
+        # 打包后的程序可能放在任意位置，仍固定写回同一份数据
         one_drive = os.environ.get("OneDrive")
         if one_drive:
             return Path(one_drive) / "文档" / APP_NAME
         return Path(r"C:\Users\msuns\OneDrive\文档") / APP_NAME
-    # 源码：...\OneDrive\文档\默认项目\GitHubIndexer\storage.py
+    # 源码：OneDrive 文档下的 GitHubIndexer 目录
     return Path(__file__).resolve().parents[2] / APP_NAME
 
 
@@ -162,7 +162,7 @@ class Store:
         self.data = self.load()
 
     def _migrate_legacy(self) -> None:
-        """仅在首次使用默认 OneDrive 路径时迁移旧版 %APPDATA% 数据（保留旧文件作备份）。"""
+        """仅在首次使用默认数据路径时迁移旧版 %APPDATA% 数据（保留旧文件作备份）。"""
         if self.path.exists() or config_file().exists():
             return
         legacy = legacy_data_file()
@@ -244,7 +244,7 @@ class Store:
         return data
 
     def save(self) -> bool:
-        """原子写入，遇到 OneDrive/杀软短暂锁文件时重试一次，失败仅提示不崩溃。"""
+        """原子写入，遇到云盘/杀软短暂锁文件时重试一次，失败仅提示不崩溃。"""
         tmp = None
         for attempt in range(2):
             try:
