@@ -1,0 +1,74 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows
+            binary: GitHubIndexer-windows.exe
+          - os: macos-latest
+            label: macos
+            binary: GitHubIndexer-macos
+          - os: ubuntu-latest
+            label: linux
+            binary: GitHubIndexer-linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install pyinstaller PyQt6
+
+      - name: Build exe
+        shell: bash
+        run: |
+          pyinstaller --noconfirm --onefile --windowed \
+            --icon icon.ico \
+            --name GitHubIndexer-${{ matrix.label }} \
+            main.py
+
+      - name: Package artifact
+        shell: bash
+        run: |
+          cd dist
+          tar -czf "GitHubIndexer-${{ matrix.label }}.tar.gz" "${{ matrix.binary }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GitHubIndexer-${{ matrix.label }}
+          path: |
+            dist/${{ matrix.binary }}
+            dist/GitHubIndexer-${{ matrix.label }}.tar.gz
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes release-assets/*

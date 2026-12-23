@@ -1,0 +1,8 @@
+# PyInstaller 输出与缓存
+dist/
+build/
+__pycache__/
+*.pyc
+
+# 打包工具自产文件（icon.ico 是手工资源，保留）
+location.json
