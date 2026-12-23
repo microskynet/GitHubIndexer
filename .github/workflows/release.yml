@@ -39,8 +39,11 @@ jobs:
       - name: Build exe
         shell: bash
         run: |
-          pyinstaller --noconfirm --onefile --windowed \
-            --icon icon.ico \
+          ICON_FLAG=""
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            ICON_FLAG="--icon icon.ico"
+          fi
+          pyinstaller --noconfirm --onefile --windowed $ICON_FLAG \
             --name GitHubIndexer-${{ matrix.label }} \
             main.py
 
