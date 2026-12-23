@@ -22,6 +22,7 @@ A cross-platform desktop application for organizing the GitHub repositories you 
 - **Search**: The top search box filters repository name, version, and note within the current group in real time.
 - **Add / Remove**: **+ Add Repo** reads the clipboard when opened and recognizes `owner/repo`, `github.com/owner/repo`, or a full GitHub repository URL inside arbitrary text. The new item joins the active group and is refreshed immediately. If it already exists, you are asked whether to update it (using the group chosen in the dialog, re-fetching metadata while preserving your note). Select a row and press `Delete` to remove the index entry — the GitHub repository itself is never touched.
 - **Refresh**: `F5` refreshes the selection, `Ctrl+F5` refreshes all items, and the row context menu refreshes a single item. Requests run sequentially in a background thread with ETag conditional requests; when the API quota runs low, refresh skips gracefully with a notice.
+- **Language**: Switch between Chinese (中文) and English at any time via the toolbar `🌐 中 / EN` button or **More → Language / 语言**. The first launch follows your system language, and your choice is remembered across restarts. All menus, dialogs, tooltips, status messages, error messages, and CSV headers follow the selected language.
 - **Theme & Data**: Switch between dark and light themes from the toolbar; the **More** menu offers CSV export, opening/changing the data directory, fetch logs, and automatic refresh of stale data on startup.
 - **Reliability**: Single-instance enforcement (launching a second copy activates the existing window instead of racing on the same data file); automatic backup and per-entry recovery of corrupted JSON, including BOM-prefixed files; retry on transient file locks from cloud sync or antivirus; queued refresh requests and background updates that never interrupt note editing; closes cleanly even when the network hangs.
 
@@ -62,7 +63,15 @@ The CI workflow [`.github/workflows/release.yml`](.github/workflows/release.yml)
 
 ## Data Storage
 
-Your index is stored in a local `data.json` file and written atomically. If the file becomes corrupted, it is backed up as `data.json.bak` and valid entries are recovered. Use **More → Open Data Directory…** to open the folder or **Change Directory** to relocate your data (the choice is remembered). You can also set the `GITHUB_INDEXER_DATA` environment variable to specify a directory. On Windows, an existing `%APPDATA%\GitHubIndexer\data.json` is migrated automatically on first run.
+Your index is stored in a local `data.json` file and written atomically. If the file becomes corrupted, it is backed up as `data.json.bak` and valid entries are recovered. The default location depends on your operating system:
+
+| Platform | Default data directory |
+| --- | --- |
+| Windows | `%OneDrive%\Documents\GitHubIndexer` (or `Documents\GitHubIndexer` / `GitHubIndexer` in your user folder when OneDrive is unavailable) |
+| macOS | `~/Library/Application Support/GitHubIndexer` |
+| Linux / other | `$XDG_DATA_HOME/GitHubIndexer` (default `~/.local/share/GitHubIndexer`) |
+
+On first run, existing data from older Windows locations (`%APPDATA%\GitHubIndexer\data.json` or the OneDrive Documents folder) is copied over automatically while keeping the old file as a backup. Use **More → Open Data Directory…** to open the folder or **Change Directory** to relocate your data (the choice is remembered in the platform config directory: `%APPDATA%\GitHubIndexer\location.json`, `~/Library/Application Support/GitHubIndexer/location.json`, or `$XDG_CONFIG_HOME/GitHubIndexer/location.json`). You can also set the `GITHUB_INDEXER_DATA` environment variable to specify a directory.
 
 CSV exports escape text beginning with `= + - @` to prevent spreadsheet formula injection.
 
@@ -75,7 +84,8 @@ The app uses the unauthenticated GitHub REST API (60 requests per hour) — no t
 - `main.py` — application entry point and single-instance handling
 - `ui.py` — main window, group tree, editable table, dialogs, and styling
 - `github_api.py` — GitHub API client and background fetch worker
-- `storage.py` — JSON persistence and group/item management
+- `storage.py` — JSON persistence, cross-platform data paths, and group/item management
+- `i18n.py` — Chinese/English string catalog and runtime language switching
 - `make_icon.py` / `icon.ico` — application icon (used by the Windows build)
 - `build.bat` — Windows PyInstaller packaging script
 - `GitHubIndexer.spec` — PyInstaller spec file

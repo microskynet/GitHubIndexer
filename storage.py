@@ -1,4 +1,4 @@
-"""本地数据持久化：分组与项目索引。"""
+"""本地数据持久化：分组与项目索引（跨平台默认数据目录）。"""
 
 from __future__ import annotations
 
@@ -17,26 +17,46 @@ from typing import Any, Callable
 APP_NAME = "GitHubIndexer"
 DATA_VERSION = 1
 MAX_NOTE_LEN = 200
-RESERVED_GROUPS = ("全部", "全部项目", "未分组", "__ALL__")
+RESERVED_GROUPS = ("全部", "全部项目", "未分组", "All Projects", "Ungrouped", "__ALL__")
 REPO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def _config_base() -> Path:
+    """各平台的配置目录（仅存放记录自定义数据位置的 location.json）。"""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA")
+        return Path(base) if base else Path.home() / "AppData" / "Roaming"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support"
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    return Path(xdg) if xdg else Path.home() / ".config"
 
 
 def config_file() -> Path:
     """仅记录用户自定义的数据目录位置，本身不存项目数据。"""
-    base = os.environ.get("APPDATA")
-    return (Path(base) if base else Path.home() / ".github_indexer") / APP_NAME / "location.json"
+    return _config_base() / APP_NAME / "location.json"
 
 
 def default_data_dir() -> Path:
-    """默认数据目录：OneDrive 文档下的 GitHubIndexer 目录。"""
-    if getattr(sys, "frozen", False):
-        # 打包后的程序可能放在任意位置，仍固定写回同一份数据
+    """按操作系统选择合理的默认数据目录：
+    - Windows: OneDrive 文档（若已配置）或用户文档下的 GitHubIndexer
+    - macOS: ~/Library/Application Support/GitHubIndexer
+    - Linux/其他: $XDG_DATA_HOME/GitHubIndexer（默认 ~/.local/share/GitHubIndexer）
+    """
+    if sys.platform == "win32":
         one_drive = os.environ.get("OneDrive")
         if one_drive:
-            return Path(one_drive) / "文档" / APP_NAME
-        return Path(r"C:\Users\msuns\OneDrive\文档") / APP_NAME
-    # 源码：OneDrive 文档下的 GitHubIndexer 目录
-    return Path(__file__).resolve().parents[2] / APP_NAME
+            candidates = [Path(one_drive) / "文档", Path(one_drive) / "Documents"]
+            for docs in candidates:
+                if docs.is_dir():
+                    return docs / APP_NAME
+            return candidates[0] / APP_NAME
+        docs = Path.home() / "Documents"
+        return (docs if docs.is_dir() else Path.home()) / APP_NAME
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / APP_NAME
+    xdg = os.environ.get("XDG_DATA_HOME")
+    return (Path(xdg) if xdg else Path.home() / ".local" / "share") / APP_NAME
 
 
 def data_dir() -> Path:
@@ -79,8 +99,11 @@ def data_file() -> Path:
 
 
 def legacy_data_file() -> Path:
-    base = os.environ.get("APPDATA")
-    return Path(base) / APP_NAME / "data.json" if base else Path.home() / ".github_indexer" / "data.json"
+    r"""旧版 Windows 默认路径 (%APPDATA%\GitHubIndexer\data.json)。"""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA")
+        return (Path(base) if base else Path.home() / "AppData" / "Roaming") / APP_NAME / "data.json"
+    return Path.home() / ".github_indexer" / "data.json"
 
 
 def default_data() -> dict[str, Any]:
@@ -158,21 +181,45 @@ class Store:
         self.path = path or data_file()
         self.on_error: Callable[[str], None] | None = None
         self.last_error = ""
+        self.last_error_key = ""
+        self.last_error_detail = ""
         self._migrate_legacy()
         self.data = self.load()
 
+    def _fail(self, key: str, detail: str = "") -> None:
+        """记录可本地化的错误键，供界面按当前语言显示。"""
+        self.last_error_key = key
+        self.last_error_detail = detail
+        self.last_error = f"{key}: {detail}"
+        if self.on_error:
+            self.on_error(self.last_error)
+
+    def _clear_error(self) -> None:
+        self.last_error = ""
+        self.last_error_key = ""
+        self.last_error_detail = ""
+
     def _migrate_legacy(self) -> None:
-        """仅在首次使用默认数据路径时迁移旧版 %APPDATA% 数据（保留旧文件作备份）。"""
+        """首次使用默认路径时，从旧版位置迁移数据（保留旧文件作备份）。"""
         if self.path.exists() or config_file().exists():
             return
-        legacy = legacy_data_file()
-        if not legacy.exists():
-            return
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(legacy, self.path)
-        except OSError:
-            pass
+        candidates = [legacy_data_file()]
+        if sys.platform == "win32":
+            one_drive = os.environ.get("OneDrive")
+            if one_drive:
+                candidates.extend([
+                    Path(one_drive) / "文档" / APP_NAME / "data.json",
+                    Path(one_drive) / "Documents" / APP_NAME / "data.json",
+                ])
+        for legacy in candidates:
+            if not legacy.exists() or legacy.resolve() == self.path.resolve():
+                continue
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(legacy, self.path)
+            except OSError:
+                continue
+            break
 
     def _backup_corrupt(self, content: bytes = b"") -> None:
         backup = self.path.with_suffix(".json.bak")
@@ -193,9 +240,7 @@ class Store:
                 if attempt == 0:
                     time.sleep(0.15)
                     continue
-                self.last_error = f"读取数据失败：{exc}"
-                if self.on_error:
-                    self.on_error(self.last_error)
+                self._fail("err_read_failed", str(exc))
                 return default_data()
         try:
             # utf-8-sig 兼容记事本等编辑器保存的 BOM 文件
@@ -244,7 +289,7 @@ class Store:
         return data
 
     def save(self) -> bool:
-        """原子写入，遇到云盘/杀软短暂锁文件时重试一次，失败仅提示不崩溃。"""
+        """原子写入，遇到云盘同步/杀软短暂锁文件时重试一次，失败仅提示不崩溃。"""
         tmp = None
         for attempt in range(2):
             try:
@@ -256,7 +301,7 @@ class Store:
                     os.fsync(f.fileno())
                 os.replace(tmp, self.path)
                 tmp = None
-                self.last_error = ""
+                self._clear_error()
                 return True
             except OSError as exc:
                 if tmp and os.path.exists(tmp):
@@ -268,9 +313,7 @@ class Store:
                 if attempt == 0:
                     time.sleep(0.15)
                     continue
-                self.last_error = f"保存数据失败：{exc}"
-                if self.on_error:
-                    self.on_error(self.last_error)
+                self._fail("err_save_failed", str(exc))
                 return False
         return False
 
@@ -341,7 +384,9 @@ class Store:
         self.data["items"] = [i for i in self.items if i["full_name"].lower() not in keys]
         self.save()
 
-    def export_csv(self, path: Path) -> None:
+    def export_csv(
+        self, path: Path, headers: list[str] | None = None, ungrouped_label: str | None = None
+    ) -> None:
         import csv
 
         def safe(value: Any) -> str:
@@ -351,12 +396,12 @@ class Store:
 
         with path.open("w", encoding="utf-8-sig", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["作者/项目名称", "GitHub地址", "分组", "Star", "当前版本", "更新日期", "简介"])
+            writer.writerow(headers or ["作者/项目名称", "GitHub地址", "分组", "Star", "当前版本", "更新日期", "简介"])
             for item in self.items:
                 writer.writerow([
                     safe(item["full_name"]),
                     safe(f"https://github.com/{item['full_name']}"),
-                    safe(item["group"] or "未分组"),
+                    safe(item["group"] or ungrouped_label or "未分组"),
                     safe(item["stars"] if item["stars"] is not None else ""),
                     safe(item["version"]),
                     safe(item["updated_at"]),

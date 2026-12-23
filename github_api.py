@@ -1,4 +1,4 @@
-"""GitHub REST API 实时抓取，在后台线程执行，支持 ETag 条件请求节省额度。"""
+"""GitHub REST API live fetching in a background thread, with ETag conditional requests."""
 
 from __future__ import annotations
 
@@ -14,8 +14,10 @@ from typing import Any
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal, pyqtSlot
 
+from i18n import t
+
 API_ROOT = "https://api.github.com"
-USER_AGENT = "GitHubIndexer/1.0 (Windows desktop index tool)"
+USER_AGENT = "GitHubIndexer/1.0 (cross-platform desktop tool)"
 TIMEOUT = 15
 REPO_NAME_RE = re.compile(r"^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$")
 
@@ -31,10 +33,18 @@ class FetchJob:
 
 
 class ApiError(Exception):
-    def __init__(self, message: str, status: int = 0, headers: Any = None) -> None:
+    def __init__(
+        self, message: str = "", status: int = 0, headers: Any = None,
+        key: str = "", **params: Any,
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.headers = headers or {}
+        self.key = key
+        self.params = params
+
+    def text(self) -> str:
+        return t(self.key, status=self.status, **self.params) if self.key else str(self)
 
 
 def parse_repo_input(text: str) -> str | None:
@@ -103,7 +113,7 @@ def _rate_limit_headers(headers: Any) -> tuple[int | None, int | None, int | Non
 
 def _request(path: str, etag: str = "", cancel: threading.Event | None = None) -> tuple[int, Any, Any]:
     if cancel is not None and cancel.is_set():
-        raise ApiError("已取消")
+        raise ApiError(key="err_cancelled")
     url = f"{API_ROOT}{path}"
     headers = {
         "User-Agent": USER_AGENT,
@@ -132,18 +142,23 @@ def _request(path: str, etag: str = "", cancel: threading.Event | None = None) -
             remaining, _, reset = _rate_limit_headers(headers_out)
             if remaining == 0 and reset:
                 reset_time = datetime.fromtimestamp(reset).strftime("%H:%M")
-                msg = f"GitHub API 额度已用完，预计 {reset_time} 恢复"
-            else:
-                msg = detail or "GitHub API 请求被限流，请稍后再试"
-        elif exc.code == 404:
-            msg = "仓库不存在，或无可用 Release/Tag"
-        else:
-            msg = detail or f"GitHub 返回 HTTP {exc.code}"
-        raise ApiError(msg, exc.code, headers_out) from exc
+                raise ApiError(
+                    t("err_rate_exhausted", reset_time=reset_time), exc.code, headers_out
+                ) from exc
+            raise ApiError(
+                detail or t("err_rate_limited"), exc.code, headers_out,
+                key="" if detail else "err_rate_limited",
+            ) from exc
+        if exc.code == 404:
+            raise ApiError("", 404, headers_out, key="err_not_found") from exc
+        raise ApiError("", exc.code, headers_out, key="err_http", status=exc.code) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise ApiError(f"网络错误：{exc.reason if hasattr(exc, 'reason') else exc}") from exc
+        raise ApiError(
+            "", key="err_network",
+            reason=exc.reason if hasattr(exc, "reason") else exc,
+        ) from exc
     except json.JSONDecodeError as exc:
-        raise ApiError(f"响应解析失败：{exc}") from exc
+        raise ApiError("", key="err_parse", detail=str(exc)) from exc
 
 
 def _need_version_check(job: FetchJob, repo_updated: bool, now_ts: float) -> bool:
@@ -270,18 +285,18 @@ class FetchWorker(QObject):
                     self.rate_limit.emit(rate[0], rate[1] or 60, rate[2] or 0)
                 self.fetched.emit(patch)
                 if rate and rate[0] is not None and rate[0] <= 1 and idx < total:
-                    self.failed.emit("", "匿名 API 额度即将用尽，剩余项目已跳过，请稍后刷新")
+                    self.failed.emit("", t("err_quota_low"))
                     break
             except ApiError as exc:
                 rate = _rate_limit_headers(exc.headers)
                 if rate[0] is not None:
                     self.rate_limit.emit(rate[0], rate[1] or 60, rate[2] or 0)
-                self.failed.emit(job.full_name, str(exc))
+                self.failed.emit(job.full_name, exc.text())
                 if exc.status in (403, 429):
                     # 额度用完或限流时不再继续请求
                     break
             except Exception as exc:  # noqa: BLE001
-                self.failed.emit(job.full_name, f"抓取异常：{exc}")
+                self.failed.emit(job.full_name, t("err_fetch_exception", detail=str(exc)))
         self._cancel.clear()
         self.batch_done.emit()
 

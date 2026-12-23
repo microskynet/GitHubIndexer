@@ -12,6 +12,8 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
+import i18n
+from i18n import t
 from storage import Store
 from ui import MainWindow
 
@@ -26,7 +28,7 @@ def _excepthook(exc_type, exc, tb) -> None:
     try:
         box = QMessageBox()
         box.setIcon(QMessageBox.Icon.Critical)
-        box.setWindowTitle("程序出错")
+        box.setWindowTitle(t("app_error"))
         box.setText(f"{exc_type.__name__}: {exc}")
         box.setDetailedText(text)
         box.exec()
@@ -88,6 +90,7 @@ def main() -> None:
         return
 
     store = Store()
+    i18n.set_language(store.settings("language", "") or i18n.system_language(), notify=False)
     window = MainWindow(store)
     _active_window = window
     window.show()

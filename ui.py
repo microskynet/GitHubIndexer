@@ -1,4 +1,4 @@
-"""主界面：左侧分组树 + 右侧可编辑项目表格。"""
+"""Main window: group tree on the left, editable repository table on the right."""
 
 from __future__ import annotations
 
@@ -47,11 +47,12 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+import i18n
 import storage
 from github_api import FetchManager, extract_repo_input, parse_repo_input
+from i18n import t, t_list
 from storage import Store, now_iso
 
-COLUMNS = ["作者/项目名称", "Star", "当前版本", "更新日期", "简介"]
 ALL_KEY = "__ALL__"
 UNGROUPED_KEY = ""
 MAX_NOTE_LEN = 200
@@ -149,6 +150,60 @@ QToolButton#SideCollapseBtn:hover { background: #dce6f6; color: #1a4fa8; }
 """
 
 
+def _set_button_texts(box: QDialogButtonBox) -> None:
+    """Force standard buttons to follow the app's language, not the OS locale."""
+    for standard, key in (
+        (QDialogButtonBox.StandardButton.Ok, "ok"),
+        (QDialogButtonBox.StandardButton.Cancel, "cancel"),
+        (QDialogButtonBox.StandardButton.Close, "close"),
+        (QDialogButtonBox.StandardButton.Yes, "yes"),
+        (QDialogButtonBox.StandardButton.No, "no"),
+    ):
+        btn = box.button(standard)
+        if btn is not None:
+            btn.setText(t(key))
+
+
+def _message_box(
+    parent: QWidget | None,
+    icon: QMessageBox.Icon,
+    title: str,
+    text: str,
+    buttons: QMessageBox.StandardButton = QMessageBox.StandardButton.Ok,
+) -> QMessageBox:
+    box = QMessageBox(parent)
+    box.setIcon(icon)
+    box.setWindowTitle(title)
+    box.setText(text)
+    box.setStandardButtons(buttons)
+    for standard, key in (
+        (QMessageBox.StandardButton.Ok, "ok"),
+        (QMessageBox.StandardButton.Cancel, "cancel"),
+        (QMessageBox.StandardButton.Close, "close"),
+        (QMessageBox.StandardButton.Yes, "yes"),
+        (QMessageBox.StandardButton.No, "no"),
+    ):
+        btn = box.button(standard)
+        if btn is not None:
+            btn.setText(t(key))
+    return box
+
+
+def _warning(parent: QWidget | None, title: str, text: str) -> None:
+    _message_box(parent, QMessageBox.Icon.Warning, title, text).exec()
+
+
+def _info(parent: QWidget | None, title: str, text: str) -> None:
+    _message_box(parent, QMessageBox.Icon.Information, title, text).exec()
+
+
+def _question(parent: QWidget | None, title: str, text: str) -> bool:
+    return _message_box(
+        parent, QMessageBox.Icon.Question, title, text,
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+    ).exec() == QMessageBox.StandardButton.Yes
+
+
 class SortableItem(QTableWidgetItem):
     """允许按数值/日期而不是字符串排序。"""
 
@@ -187,7 +242,7 @@ class NoteDelegate(QStyledItemDelegate):
     def createEditor(self, parent: QWidget, option: QStyleOptionViewItem, index: Any) -> QWidget:
         editor = QLineEdit(parent)
         editor.setMaxLength(MAX_NOTE_LEN)
-        editor.setPlaceholderText(f"输入简介（建议 {SOFT_NOTE_LEN} 字以内，最多 {MAX_NOTE_LEN} 字）")
+        editor.setPlaceholderText(t("note_placeholder", soft=SOFT_NOTE_LEN, max=MAX_NOTE_LEN))
         return editor
 
 
@@ -196,12 +251,22 @@ class SidebarSplitter(QSplitter):
 
     collapse_requested = pyqtSignal()
 
+    def __init__(self, orientation: Qt.Orientation) -> None:
+        super().__init__(orientation)
+        self.collapse_btn: QToolButton | None = None
+        i18n.on_language_changed(self._retranslate)
+
+    def _retranslate(self, _lang: str = "") -> None:
+        if self.collapse_btn is not None:
+            self.collapse_btn.setToolTip(t("collapse_sidebar_tip"))
+
     def createHandle(self) -> QSplitterHandle:
         handle = super().createHandle()
         btn = QToolButton(handle)
         btn.setObjectName("SideCollapseBtn")
         btn.setText("◂")
-        btn.setToolTip("收起分组栏 (Ctrl+B)")
+        btn.setToolTip(t("collapse_sidebar_tip"))
+        self.collapse_btn = btn
         btn.setFixedSize(14, 28)
         btn.clicked.connect(self.collapse_requested.emit)
         layout = QVBoxLayout(handle)
@@ -228,37 +293,37 @@ class AddProjectDialog(QDialog):
         self, groups: list[str], current_group: str = "", parent: QWidget | None = None
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("添加 GitHub 项目")
+        self.setWindowTitle(t("add_title"))
         self.setMinimumWidth(480)
         form = QFormLayout(self)
         form.setContentsMargins(18, 16, 18, 16)
         form.setSpacing(10)
 
         self.edit = QLineEdit()
-        self.edit.setPlaceholderText("owner/repo 或 https://github.com/owner/repo")
+        self.edit.setPlaceholderText(t("repo_placeholder"))
         address_row = QHBoxLayout()
         address_row.setSpacing(6)
         address_row.addWidget(self.edit, 1)
-        paste_btn = QPushButton("读取剪贴板")
-        paste_btn.setToolTip("重新从剪贴板识别仓库地址")
+        paste_btn = QPushButton(t("btn_read_clipboard"))
+        paste_btn.setToolTip(t("tip_read_clipboard"))
         paste_btn.clicked.connect(self._from_clipboard)
         address_row.addWidget(paste_btn)
-        form.addRow("仓库地址", address_row)
+        form.addRow(t("repo_address"), address_row)
 
         self.hint = QLabel()
         self.hint.setWordWrap(True)
         form.addRow("", self.hint)
 
         self.combo = QComboBox()
-        self.combo.addItem("未分组", "")
+        self.combo.addItem(t("ungrouped"), "")
         for g in groups:
             self.combo.addItem(g, g)
         target = "" if current_group in ("", "__ALL__", None) else current_group
         idx = self.combo.findData(target)
         self.combo.setCurrentIndex(idx if idx >= 0 else 0)
-        form.addRow("所属分组", self.combo)
+        form.addRow(t("group_label"), self.combo)
 
-        tip = QLabel("添加后会立即从 GitHub 实时抓取 Star、当前版本与更新日期。")
+        tip = QLabel(t("add_tip"))
         tip.setWordWrap(True)
         form.addRow("", tip)
 
@@ -267,6 +332,7 @@ class AddProjectDialog(QDialog):
         )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        _set_button_texts(buttons)
         form.addRow(buttons)
         self._from_clipboard()
         self.edit.setFocus()
@@ -277,11 +343,11 @@ class AddProjectDialog(QDialog):
         if repo:
             self.edit.setText(repo)
             self.edit.setCursorPosition(len(repo))
-            self.hint.setText(f"已从剪贴板自动填充：{repo}")
+            self.hint.setText(t("clipboard_filled", repo=repo))
         elif text:
-            self.hint.setText("剪贴板中未识别到 GitHub 仓库地址，可手动输入或粘贴完整链接。")
+            self.hint.setText(t("clipboard_no_repo"))
         else:
-            self.hint.setText("剪贴板为空，可输入 owner/repo 或粘贴仓库链接。")
+            self.hint.setText(t("clipboard_empty"))
 
     def values(self) -> tuple[str | None, str]:
         return parse_repo_input(self.edit.text()), self.combo.currentData()
@@ -290,7 +356,7 @@ class AddProjectDialog(QDialog):
 class NoteEditDialog(QDialog):
     def __init__(self, full_name: str, text: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"编辑简介 · {full_name}")
+        self.setWindowTitle(t("edit_note_title", full_name=full_name))
         self.setMinimumSize(480, 240)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
@@ -304,18 +370,19 @@ class NoteEditDialog(QDialog):
         )
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
+        _set_button_texts(buttons)
         layout.addWidget(buttons)
         self.editor.textChanged.connect(self._update_counter)
         self._update_counter()
 
     def _update_counter(self) -> None:
         n = len(self.editor.toPlainText().replace("\n", " "))
-        self.counter.setText(f"{n} / 建议 {SOFT_NOTE_LEN} 字，最多 {MAX_NOTE_LEN} 字")
+        self.counter.setText(t("note_counter", n=n, soft=SOFT_NOTE_LEN, max=MAX_NOTE_LEN))
         self.counter.setStyleSheet("color: #e08282;" if n > MAX_NOTE_LEN else "")
 
     def _on_accept(self) -> None:
         if len(self.editor.toPlainText().replace("\n", " ")) > MAX_NOTE_LEN:
-            QMessageBox.warning(self, "超出长度", f"简介最多 {MAX_NOTE_LEN} 个字符。")
+            _warning(self, t("note_too_long_title"), t("note_too_long", max=MAX_NOTE_LEN))
             return
         self.accept()
 
@@ -328,7 +395,7 @@ class DataDirDialog(QDialog):
 
     def __init__(self, current_dir: Path, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("数据存放目录")
+        self.setWindowTitle(t("data_dir_title"))
         self.setMinimumWidth(540)
         self.current_dir = current_dir.resolve()
         self.action = "open"
@@ -337,13 +404,13 @@ class DataDirDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
-        layout.addWidget(QLabel("数据文件 data.json 保存在以下目录："))
+        layout.addWidget(QLabel(t("data_dir_intro")))
 
         row = QHBoxLayout()
         self.path_edit = QLineEdit(str(self.current_dir))
         self.path_edit.textChanged.connect(self._update_state)
-        browse = QPushButton("浏览…")
-        browse.setToolTip("选择其他文件夹")
+        browse = QPushButton(t("btn_browse"))
+        browse.setToolTip(t("tip_browse"))
         browse.clicked.connect(self._browse)
         row.addWidget(self.path_edit, 1)
         row.addWidget(browse)
@@ -354,13 +421,13 @@ class DataDirDialog(QDialog):
         layout.addWidget(self.tip)
 
         buttons = QHBoxLayout()
-        self.change_btn = QPushButton("更改目录")
+        self.change_btn = QPushButton(t("btn_change_dir"))
         self.change_btn.setEnabled(False)
-        self.change_btn.setToolTip("把数据迁移到上方目录，并在下次启动时使用该位置")
+        self.change_btn.setToolTip(t("tip_change_dir"))
         self.change_btn.clicked.connect(self._on_change)
-        cancel = QPushButton("取消")
+        cancel = QPushButton(t("cancel"))
         cancel.clicked.connect(self.reject)
-        ok = QPushButton("确定")
+        ok = QPushButton(t("ok"))
         ok.setDefault(True)
         ok.clicked.connect(self._on_open)
         buttons.addWidget(self.change_btn)
@@ -390,29 +457,29 @@ class DataDirDialog(QDialog):
         target = self._target()
         if text and target is None:
             self.change_btn.setEnabled(False)
-            self.tip.setText("请输入完整的绝对路径（例如 D:\\GitHubData）；相对路径不会被当作数据目录。")
+            self.tip.setText(t("dir_invalid_abs", example=str(Path.home() / "GitHubData")))
             self.tip.setStyleSheet("color: #e08282;")
             return
         changed = target is not None and target != self.current_dir
         if changed and target.exists() and not target.is_dir():
             self.change_btn.setEnabled(False)
-            self.tip.setText("该路径指向一个文件而不是文件夹，请重新选择。")
+            self.tip.setText(t("dir_is_file"))
             self.tip.setStyleSheet("color: #e08282;")
             return
         self.change_btn.setEnabled(changed)
         if changed and not target.is_dir():
-            self.tip.setText(f"「{target}」尚不存在：点「更改目录」会先创建该文件夹再迁移 data.json；点「确定」仅打开现有目录。")
+            self.tip.setText(t("dir_will_create", target=target))
             self.tip.setStyleSheet("color: #e0a458;")
         elif changed:
-            self.tip.setText("点「更改目录」迁移 data.json 并记住该位置；点「确定」直接打开上方目录。")
+            self.tip.setText(t("dir_changed"))
             self.tip.setStyleSheet("")
         else:
-            self.tip.setText("点「确定」在资源管理器中打开该目录；修改路径或点「浏览…」选择新目录后可启用「更改目录」。")
+            self.tip.setText(t("dir_same"))
             self.tip.setStyleSheet("")
 
     def _browse(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
-            self, "选择数据存放目录", str(self._target() or self.current_dir)
+            self, t("dir_picker_title"), str(self._target() or self.current_dir)
         )
         if chosen:
             self.path_edit.setText(chosen)
@@ -431,14 +498,15 @@ class DataDirDialog(QDialog):
 class LogDialog(QDialog):
     def __init__(self, logs: list[str], parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("抓取日志")
+        self.setWindowTitle(t("log_title"))
         self.setMinimumSize(620, 380)
         layout = QVBoxLayout(self)
         browser = QTextBrowser()
-        browser.setPlainText("\n".join(logs) if logs else "暂无日志记录。")
+        browser.setPlainText("\n".join(logs) if logs else t("log_empty"))
         layout.addWidget(browser)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
+        _set_button_texts(buttons)
         layout.addWidget(buttons)
 
 
@@ -451,7 +519,8 @@ class MainWindow(QMainWindow):
         self._busy = False
         self._pending_jobs: list[dict[str, Any]] = []
         self._logs: list[str] = []
-        self._rate_text = "API 额度：未知"
+        self._rate_text = t("api_unknown")
+        self._rate: tuple[int, int] | None = None
         self.store.on_error = self._on_store_error
 
         self.fetch_manager = FetchManager(self)
@@ -461,7 +530,7 @@ class MainWindow(QMainWindow):
         self.fetch_manager.progress.connect(self._on_progress)
         self.fetch_manager.batch_done.connect(self._on_batch_done)
 
-        self.setWindowTitle("GitHub 项目索引")
+        self.setWindowTitle(t("app_title"))
         self.resize(1180, 720)
         self.setMinimumSize(800, 500)
         self._build_ui()
@@ -469,7 +538,7 @@ class MainWindow(QMainWindow):
         self._populate_groups()
         self.set_sidebar_visible(bool(self.store.settings("sidebar_visible", True)))
         self._populate_table()
-        self.status_label.setText(f"已加载 {len(self.store.items)} 个项目，双击「简介」可直接编辑")
+        self.status_label.setText(t("status_loaded", n=len(self.store.items)))
 
         if self.store.settings("startup_refresh", False):
             stale = [i for i in self.store.items if self._is_stale(i.get("last_fetch"))]
@@ -487,13 +556,15 @@ class MainWindow(QMainWindow):
             return True
 
     def _on_store_error(self, message: str) -> None:
-        self._logs.append(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {message}")
-        self.status_label.setText(message)
+        key = getattr(self.store, "last_error_key", "")
+        err = t(key, detail=self.store.last_error_detail) if key else message
+        self._logs.append(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {err}")
+        self.status_label.setText(err)
 
     # ---------- UI 构建 ----------
 
     def _build_ui(self) -> None:
-        self.toolbar = QToolBar("主工具栏")
+        self.toolbar = QToolBar(t("main_toolbar"))
         self.toolbar.setMovable(False)
         self.addToolBar(self.toolbar)
 
@@ -507,31 +578,35 @@ class MainWindow(QMainWindow):
             self.toolbar.addAction(act)
             return act
 
-        self.act_add = action("＋ 添加项目", "添加 GitHub 仓库 (Ctrl+N)", "Ctrl+N", self.add_project)
-        self.act_del = action("－ 删除", "删除选中项目 (Delete)", "Del", self.delete_selected)
-        self.act_refresh = action("↻ 刷新选中", "实时刷新选中项目 (F5)", "F5", self.refresh_selected)
-        self.act_refresh_all = action("↻ 刷新全部", "实时刷新全部项目 (Ctrl+F5)", "Ctrl+F5", self.refresh_all)
-        self.act_new_group = action("▤ 新增分组", "新增分组 (Ctrl+Shift+N)", "Ctrl+Shift+N", self.add_group)
-        self.act_sidebar = action("◧ 分组栏", "收起 / 展开左侧分组栏 (Ctrl+B)", "Ctrl+B")
+        self.act_add = action(t("act_add"), t("tip_add"), "Ctrl+N", self.add_project)
+        self.act_del = action(t("act_del"), t("tip_del"), "Del", self.delete_selected)
+        self.act_refresh = action(t("act_refresh"), t("tip_refresh"), "F5", self.refresh_selected)
+        self.act_refresh_all = action(t("act_refresh_all"), t("tip_refresh_all"), "Ctrl+F5", self.refresh_all)
+        self.act_new_group = action(t("act_new_group"), t("tip_new_group"), "Ctrl+Shift+N", self.add_group)
+        self.act_sidebar = action(t("act_sidebar"), t("tip_sidebar"), "Ctrl+B")
         self.act_sidebar.setCheckable(True)
         self.act_sidebar.toggled.connect(self.set_sidebar_visible)
 
         self.toolbar.addSeparator()
         self.search_box = QLineEdit()
-        self.search_box.setPlaceholderText("搜索 作者/项目名称 或 简介…")
+        self.search_box.setPlaceholderText(t("search_placeholder"))
         self.search_box.setClearButtonEnabled(True)
         self.search_box.setFixedWidth(300)
         self.search_box.textChanged.connect(self._on_search)
         self.toolbar.addWidget(self.search_box)
 
-        self.act_theme = action("◐ 主题", "切换深色 / 浅色主题", callback=self.toggle_theme)
-        menu_btn = QToolButton()
-        menu_btn.setText("☰ 更多")
-        menu_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        menu_btn.setMenu(self._build_more_menu())
-        self.toolbar.addWidget(menu_btn)
+        self.act_theme = action(t("act_theme"), t("tip_theme"), callback=self.toggle_theme)
+        self.act_lang = action(
+            t("act_lang"), t("tip_lang"),
+            callback=lambda: self.set_language("en" if i18n.language() == "zh" else "zh"),
+        )
+        self.menu_btn = QToolButton()
+        self.menu_btn.setText(t("more_btn"))
+        self.menu_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.menu_btn.setMenu(self._build_more_menu())
+        self.toolbar.addWidget(self.menu_btn)
 
-        # 左侧分组 + 右侧表格
+        # Left group tree + right table
         splitter = SidebarSplitter(Qt.Orientation.Horizontal)
         splitter.setHandleWidth(14)
         splitter.collapse_requested.connect(lambda: self.set_sidebar_visible(False))
@@ -541,9 +616,9 @@ class MainWindow(QMainWindow):
         side_layout.setContentsMargins(0, 0, 0, 0)
         side_layout.setSpacing(0)
 
-        title = QLabel("分组")
-        title.setObjectName("SideTitle")
-        side_layout.addWidget(title)
+        self.side_title = QLabel(t("sidebar_title"))
+        self.side_title.setObjectName("SideTitle")
+        side_layout.addWidget(self.side_title)
 
         self.group_tree = QTreeWidget()
         self.group_tree.setHeaderHidden(True)
@@ -556,15 +631,17 @@ class MainWindow(QMainWindow):
         group_buttons = QHBoxLayout()
         group_buttons.setContentsMargins(8, 8, 8, 8)
         group_buttons.setSpacing(6)
-        for label, tip, cb in (
-            ("新增", "新增分组", self.add_group),
-            ("重命名", "重命名当前分组", self.rename_group),
-            ("删除", "删除当前分组", self.delete_group),
+        self.group_buttons: list[tuple[QPushButton, str, str]] = []
+        for label_key, tip_key, cb in (
+            ("btn_add_group", "tip_add_group", self.add_group),
+            ("btn_rename_group", "tip_rename_group", self.rename_group),
+            ("btn_delete_group", "tip_delete_group", self.delete_group),
         ):
-            btn = QPushButton(label)
-            btn.setToolTip(tip)
+            btn = QPushButton(t(label_key))
+            btn.setToolTip(t(tip_key))
             btn.clicked.connect(cb)
             group_buttons.addWidget(btn)
+            self.group_buttons.append((btn, label_key, tip_key))
         side_layout.addLayout(group_buttons)
         self.sidebar = sidebar
         splitter.addWidget(sidebar)
@@ -572,8 +649,8 @@ class MainWindow(QMainWindow):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        self.table = HoverLinkTable(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels(COLUMNS)
+        self.table = HoverLinkTable(0, len(t_list("columns")))
+        self.table.setHorizontalHeaderLabels(t_list("columns"))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.setEditTriggers(
@@ -609,7 +686,7 @@ class MainWindow(QMainWindow):
         self.expand_rail = QToolButton()
         self.expand_rail.setObjectName("ExpandRail")
         self.expand_rail.setText("▸")
-        self.expand_rail.setToolTip("展开分组栏 (Ctrl+B)")
+        self.expand_rail.setToolTip(t("expand_sidebar_tip"))
         self.expand_rail.setFixedWidth(26)
         self.expand_rail.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.expand_rail.clicked.connect(lambda: self.set_sidebar_visible(True))
@@ -626,9 +703,23 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.progress_bar)
         self.statusBar().addPermanentWidget(self.rate_label)
 
+        i18n.on_language_changed(self._retranslate)
+
     def _build_more_menu(self) -> QMenu:
         menu = QMenu(self)
-        self.act_startup_refresh = QAction("启动时刷新过期数据（超过 24 小时）", self)
+        self.menu_language = menu.addMenu(t("menu_language"))
+        self.act_lang_zh = QAction(t("menu_zh"), self)
+        self.act_lang_zh.setCheckable(True)
+        self.act_lang_zh.setChecked(i18n.language() == "zh")
+        self.act_lang_zh.triggered.connect(lambda: self.set_language("zh"))
+        self.act_lang_en = QAction(t("menu_en"), self)
+        self.act_lang_en.setCheckable(True)
+        self.act_lang_en.setChecked(i18n.language() == "en")
+        self.act_lang_en.triggered.connect(lambda: self.set_language("en"))
+        self.menu_language.addAction(self.act_lang_zh)
+        self.menu_language.addAction(self.act_lang_en)
+        menu.addSeparator()
+        self.act_startup_refresh = QAction(t("act_startup_refresh"), self)
         self.act_startup_refresh.setCheckable(True)
         self.act_startup_refresh.setChecked(bool(self.store.settings("startup_refresh", False)))
         self.act_startup_refresh.toggled.connect(
@@ -636,12 +727,65 @@ class MainWindow(QMainWindow):
         )
         menu.addAction(self.act_startup_refresh)
         menu.addSeparator()
-        menu.addAction("导出 CSV…", self.export_csv)
-        menu.addAction("打开数据目录…", self.open_data_directory)
-        menu.addAction("抓取日志…", self.show_logs)
+        self.act_export_csv = QAction(t("menu_export_csv"), self)
+        self.act_export_csv.triggered.connect(self.export_csv)
+        self.act_open_data_dir = QAction(t("menu_open_data_dir"), self)
+        self.act_open_data_dir.triggered.connect(self.open_data_directory)
+        self.act_logs = QAction(t("menu_logs"), self)
+        self.act_logs.triggered.connect(self.show_logs)
+        menu.addAction(self.act_export_csv)
+        menu.addAction(self.act_open_data_dir)
+        menu.addAction(self.act_logs)
         menu.addSeparator()
-        menu.addAction("关于", self.show_about)
+        self.act_about = QAction(t("menu_about"), self)
+        self.act_about.triggered.connect(self.show_about)
+        menu.addAction(self.act_about)
         return menu
+
+    def set_language(self, lang: str) -> None:
+        """Switch the interface language and remember the choice."""
+        i18n.set_language(lang)
+        self.store.set_setting("language", lang)
+
+    def _retranslate(self, _lang: str = "") -> None:
+        self.setWindowTitle(t("app_title"))
+        for act, text_key, tip_key in (
+            (self.act_add, "act_add", "tip_add"),
+            (self.act_del, "act_del", "tip_del"),
+            (self.act_refresh, "act_refresh", "tip_refresh"),
+            (self.act_refresh_all, "act_refresh_all", "tip_refresh_all"),
+            (self.act_new_group, "act_new_group", "tip_new_group"),
+            (self.act_sidebar, "act_sidebar", "tip_sidebar"),
+            (self.act_theme, "act_theme", "tip_theme"),
+            (self.act_lang, "act_lang", "tip_lang"),
+        ):
+            act.setText(t(text_key))
+            act.setToolTip(t(tip_key))
+        self.menu_btn.setText(t("more_btn"))
+        self.search_box.setPlaceholderText(t("search_placeholder"))
+        self.side_title.setText(t("sidebar_title"))
+        for btn, text_key, tip_key in self.group_buttons:
+            btn.setText(t(text_key))
+            btn.setToolTip(t(tip_key))
+        self.expand_rail.setToolTip(t("expand_sidebar_tip"))
+        self.table.setHorizontalHeaderLabels(t_list("columns"))
+        self.menu_language.setTitle(t("menu_language"))
+        self.act_lang_zh.setText(t("menu_zh"))
+        self.act_lang_en.setText(t("menu_en"))
+        self.act_lang_zh.setChecked(i18n.language() == "zh")
+        self.act_lang_en.setChecked(i18n.language() == "en")
+        self.act_startup_refresh.setText(t("act_startup_refresh"))
+        self.act_export_csv.setText(t("menu_export_csv"))
+        self.act_open_data_dir.setText(t("menu_open_data_dir"))
+        self.act_logs.setText(t("menu_logs"))
+        self.act_about.setText(t("menu_about"))
+        if self._rate is not None:
+            self._rate_text = t("api_remaining", remaining=self._rate[0], limit=self._rate[1])
+            self.rate_label.setText(self._rate_text)
+        self._populate_groups()
+        self._populate_table()
+        if not self._busy:
+            self.status_label.setText(t("status_loaded", n=len(self.store.items)))
 
     def _apply_theme(self, theme: str) -> None:
         dark = theme != "light"
@@ -680,10 +824,16 @@ class MainWindow(QMainWindow):
         self.group_tree.blockSignals(True)
         self.group_tree.clear()
         counts = self._counts()
-        for key, name in [(ALL_KEY, "全部项目"), (UNGROUPED_KEY, "未分组")] + [
+        for key, name in [(ALL_KEY, t("all_projects")), (UNGROUPED_KEY, t("ungrouped"))] + [
             (g, g) for g in self.store.groups
         ]:
-            item = QTreeWidgetItem([f"{name}  ({counts.get(key, 0)})"])
+            count = counts.get(key, 0)
+            label = (
+                t("group_all_count", n=count) if key == ALL_KEY else
+                t("group_ungrouped_count", n=count) if key == UNGROUPED_KEY else
+                t("group_count", name=name, n=count)
+            )
+            item = QTreeWidgetItem([label])
             item.setData(0, Qt.ItemDataRole.UserRole, key)
             self.group_tree.addTopLevelItem(item)
             if key == current:
@@ -718,31 +868,31 @@ class MainWindow(QMainWindow):
         return item.data(0, Qt.ItemDataRole.UserRole)
 
     def add_group(self) -> None:
-        name, ok = QInputDialog.getText(self, "新增分组", "分组名称：")
+        name, ok = QInputDialog.getText(self, t("dlg_new_group"), t("prompt_group_name"))
         if not ok:
             return
         name = name.strip()
         if not name:
             return
         if not self.store.add_group(name):
-            QMessageBox.warning(self, "无法新增", "分组名称为空、重复或与系统分组冲突。")
+            _warning(self, t("dlg_cannot_add_group"), t("err_group_invalid"))
             return
         self._set_current_group(name)
         self._populate_groups()
         self._populate_table()
-        self.status_label.setText(f"已新增分组「{name}」")
+        self.status_label.setText(t("status_group_added", name=name))
 
     def rename_group(self) -> None:
         key = self._selected_group_key()
         if key in (None, ALL_KEY, UNGROUPED_KEY):
-            QMessageBox.information(self, "重命名分组", "请先在左侧选中一个自定义分组。")
+            _info(self, t("dlg_rename_group"), t("info_select_custom_group"))
             return
-        name, ok = QInputDialog.getText(self, "重命名分组", "新名称：", text=str(key))
+        name, ok = QInputDialog.getText(self, t("dlg_rename_group"), t("prompt_new_name"), text=str(key))
         if not ok:
             return
         name = name.strip()
         if not self.store.rename_group(str(key), name):
-            QMessageBox.warning(self, "无法重命名", "新名称为空、重复或与系统分组冲突。")
+            _warning(self, t("dlg_cannot_rename"), t("err_rename_invalid"))
             return
         self._set_current_group(name)
         self._populate_groups()
@@ -751,13 +901,13 @@ class MainWindow(QMainWindow):
     def delete_group(self) -> None:
         key = self._selected_group_key()
         if key in (None, ALL_KEY, UNGROUPED_KEY):
-            QMessageBox.information(self, "删除分组", "请先在左侧选中一个自定义分组。")
+            _info(self, t("dlg_delete_group"), t("info_select_custom_group"))
             return
         count = self._counts().get(key, 0)
-        msg = f"确定删除分组「{key}」吗？"
+        msg = t("confirm_delete_group", name=key)
         if count:
-            msg += f"\n其中的 {count} 个项目将移至「未分组」，不会被删除。"
-        if QMessageBox.question(self, "删除分组", msg) != QMessageBox.StandardButton.Yes:
+            msg += "\n" + t("confirm_delete_group_moves", n=count)
+        if not _question(self, t("dlg_delete_group"), msg):
             return
         self.store.remove_group(str(key))
         self._set_current_group(ALL_KEY)
@@ -767,12 +917,12 @@ class MainWindow(QMainWindow):
     def _group_context_menu(self, pos: Any) -> None:
         item = self.group_tree.itemAt(pos)
         menu = QMenu(self)
-        menu.addAction("新增分组…", self.add_group)
+        menu.addAction(t("dlg_new_group") + "…", self.add_group)
         key = item.data(0, Qt.ItemDataRole.UserRole) if item else None
         if key not in (None, ALL_KEY, UNGROUPED_KEY):
             menu.addSeparator()
-            menu.addAction("重命名分组…", self.rename_group)
-            menu.addAction("删除分组…", self.delete_group)
+            menu.addAction(t("dlg_rename_group") + "…", self.rename_group)
+            menu.addAction(t("dlg_delete_group") + "…", self.delete_group)
         menu.exec(self.group_tree.viewport().mapToGlobal(pos))
 
     # ---------- 表格 ----------
@@ -796,19 +946,19 @@ class MainWindow(QMainWindow):
         full_name = item["full_name"]
         link = SortableItem(full_name, full_name.lower())
         link.setData(Qt.ItemDataRole.UserRole, f"https://github.com/{full_name}")
-        link.setToolTip(f"点击打开 https://github.com/{full_name}")
+        link.setToolTip(t("link_tooltip", url=f"https://github.com/{full_name}"))
 
         stars = item.get("stars")
         pending = item.get("fetch_error") == "__PENDING__"
-        star_text = "抓取中…" if pending else (
+        star_text = t("fetching") if pending else (
             f"{stars:,}" if isinstance(stars, int) else ("—" if stars is None else str(stars))
         )
         star_item = SortableItem(star_text, stars if isinstance(stars, int) else -1)
 
-        version = item.get("version") or ("抓取中…" if pending else "—")
+        version = item.get("version") or (t("fetching") if pending else "—")
         v_item = SortableItem(version, version)
         if item.get("fetch_error") and not pending:
-            v_item.setToolTip(f"上次抓取失败：{item['fetch_error']}")
+            v_item.setToolTip(t("fetch_error_tooltip", error=item["fetch_error"]))
             v_item.setForeground(QColor("#e08282") if self.link_delegate.dark else QColor("#c0392b"))
 
         updated = item.get("updated_at") or ""
@@ -819,7 +969,7 @@ class MainWindow(QMainWindow):
         note_item.setFlags(
             note_item.flags() | Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsSelectable
         )
-        note_item.setToolTip(note or "双击编辑简介")
+        note_item.setToolTip(note or t("note_cell_tooltip"))
         return [link, star_item, v_item, updated_item, note_item]
 
     def _populate_table(self) -> None:
@@ -894,7 +1044,7 @@ class MainWindow(QMainWindow):
             return
         url = cell.data(Qt.ItemDataRole.UserRole)
         if url and not QDesktopServices.openUrl(QUrl(url)):
-            QMessageBox.warning(self, "无法打开浏览器", f"无法打开链接：{url}")
+            _warning(self, t("err_open_browser"), t("err_open_link", url=url))
 
     def _on_cell_changed(self, row: int, col: int) -> None:
         if col != 4:
@@ -911,11 +1061,11 @@ class MainWindow(QMainWindow):
             item["note"] = note
             self.store.save()
         cell.setText(note)
-        cell.setToolTip(note or "双击编辑简介")
+        cell.setToolTip(note or t("note_cell_tooltip"))
         self.table.blockSignals(True)
         self.table.setItem(row, 4, cell)
         self.table.blockSignals(False)
-        self.status_label.setText(f"已保存「{item['full_name']}」的简介（{len(note)} 字）")
+        self.status_label.setText(t("status_note_saved", name=item["full_name"], n=len(note)))
 
     def _table_context_menu(self, pos: Any) -> None:
         rows = {idx.row() for idx in self.table.selectedIndexes()}
@@ -923,22 +1073,22 @@ class MainWindow(QMainWindow):
         if rows:
             first = self.table.item(next(iter(rows)), 0)
             full_name = first.text() if first else ""
-            menu.addAction("打开 GitHub 仓库", lambda: self._open_repo(full_name))
-            menu.addAction("刷新此项目", lambda: self._refresh_names({full_name}))
-            menu.addAction("编辑简介…", lambda: self._edit_note(full_name))
-            move_menu = menu.addMenu("移动到分组")
-            move_menu.addAction("未分组", lambda: self._move_items(rows, ""))
+            menu.addAction(t("ctx_open_repo"), lambda: self._open_repo(full_name))
+            menu.addAction(t("ctx_refresh_item"), lambda: self._refresh_names({full_name}))
+            menu.addAction(t("ctx_edit_note"), lambda: self._edit_note(full_name))
+            move_menu = menu.addMenu(t("ctx_move_to_group"))
+            move_menu.addAction(t("ungrouped"), lambda: self._move_items(rows, ""))
             for g in self.store.groups:
                 move_menu.addAction(g, lambda g=g: self._move_items(rows, g))
             menu.addSeparator()
-            menu.addAction(f"删除选中（{len(rows)} 项）", self.delete_selected)
-        menu.addAction("添加项目…", self.add_project)
+            menu.addAction(t("ctx_delete_selected", n=len(rows)), self.delete_selected)
+        menu.addAction(t("ctx_add_project"), self.add_project)
         menu.exec(self.table.viewport().mapToGlobal(pos))
 
     def _open_repo(self, full_name: str) -> None:
         url = f"https://github.com/{full_name}"
         if not QDesktopServices.openUrl(QUrl(url)):
-            QMessageBox.warning(self, "无法打开浏览器", f"无法打开链接：{url}")
+            _warning(self, t("err_open_browser"), t("err_open_link", url=url))
 
     def _move_items(self, rows: set[int], group: str) -> None:
         for row in rows:
@@ -961,7 +1111,7 @@ class MainWindow(QMainWindow):
             item["note"] = dlg.text()
             self.store.save()
             self._populate_table()
-            self.status_label.setText(f"已保存「{full_name}」的简介（{len(item['note'])} 字）")
+            self.status_label.setText(t("status_note_saved", name=full_name, n=len(item["note"])))
 
     def _update_selection_status(self) -> None:
         rows = {idx.row() for idx in self.table.selectedIndexes()}
@@ -972,8 +1122,8 @@ class MainWindow(QMainWindow):
         note_cell = self.table.item(row, 4)
         if cell and note_cell:
             note = note_cell.text()
-            suffix = f"｜简介 {len(note)} 字" if note else ""
-            self.status_label.setText(f"已选 {len(rows)} 项：{cell.text()}{suffix}")
+            suffix = t("status_selection_suffix", n=len(note)) if note else ""
+            self.status_label.setText(t("status_selection", n=len(rows), name=cell.text(), suffix=suffix))
 
     # ---------- 项目增删改 ----------
 
@@ -983,19 +1133,17 @@ class MainWindow(QMainWindow):
             return
         full_name, group = dlg.values()
         if not full_name:
-            QMessageBox.warning(self, "地址格式不正确", "请输入 owner/repo 或 GitHub 仓库链接。")
+            _warning(self, t("dlg_invalid_address"), t("err_invalid_address"))
             return
         target_group = group or ""
-        group_label = target_group or "未分组"
+        group_label = target_group or t("ungrouped")
         existing = self.store.find_item(full_name)
         if existing is not None:
-            ok = QMessageBox.question(
+            if not _question(
                 self,
-                "项目已存在",
-                f"「{full_name}」该项目已存在，是否更新该条目？\n"
-                f"更新后会归入「{group_label}」并重新抓取实时数据，已编辑的简介会保留。",
-            )
-            if ok != QMessageBox.StandardButton.Yes:
+                t("dlg_exists"),
+                t("confirm_update_existing", name=full_name, group=group_label),
+            ):
                 return
             item = existing
             item["group"] = target_group
@@ -1021,14 +1169,14 @@ class MainWindow(QMainWindow):
         names = self._selected_full_names()
         if not names:
             return
-        if QMessageBox.question(
-            self, "删除项目", f"确定从索引中删除选中的 {len(names)} 个项目吗？\n（不会删除 GitHub 上的仓库）"
-        ) != QMessageBox.StandardButton.Yes:
+        if not _question(
+            self, t("dlg_delete_project"), t("confirm_delete_projects", n=len(names))
+        ):
             return
         self.store.remove_items(names)
         self._populate_groups()
         self._populate_table()
-        self.status_label.setText(f"已删除 {len(names)} 个项目")
+        self.status_label.setText(t("status_deleted", n=len(names)))
 
     # ---------- 抓取 ----------
 
@@ -1049,7 +1197,7 @@ class MainWindow(QMainWindow):
         if self._busy:
             # 抓取途中又添加/刷新时排队，避免条目永远停在「抓取中…」
             self._pending_jobs.extend(jobs)
-            self.status_label.setText(f"当前正在抓取，已将 {len(jobs)} 项加入队列")
+            self.status_label.setText(t("status_queued", n=len(jobs)))
             return
         self._submit_jobs(jobs)
 
@@ -1060,7 +1208,7 @@ class MainWindow(QMainWindow):
         self.progress_bar.setVisible(True)
         self.progress_bar.setRange(0, len(jobs))
         self.progress_bar.setValue(0)
-        self.status_label.setText(f"正在从 GitHub 抓取 {len(jobs)} 个项目…")
+        self.status_label.setText(t("status_fetching_count", n=len(jobs)))
         self.fetch_manager.submit(jobs)
 
     def selected_items(self) -> list[dict[str, Any]]:
@@ -1082,13 +1230,7 @@ class MainWindow(QMainWindow):
         if not items:
             return
         if len(items) > 25:
-            ok = QMessageBox.question(
-                self,
-                "刷新全部",
-                f"即将检查 {len(items)} 个仓库。未变化的仓库只发 1 次条件请求；\n"
-                "匿名 API 额度为 60 次/小时，额度不足时会自动跳过并提示。\n是否继续？",
-            )
-            if ok != QMessageBox.StandardButton.Yes:
+            if not _question(self, t("dlg_refresh_all"), t("confirm_refresh_all", n=len(items))):
                 return
         self._start_fetch(items)
 
@@ -1111,22 +1253,23 @@ class MainWindow(QMainWindow):
             item["fetch_error"] = message
             self.store.save()
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        label = full_name or "系统"
+        label = full_name or t("system_label")
         self._logs.append(f"[{stamp}] {label}: {message}")
         self._logs = self._logs[-500:]
         if full_name:
             self._refresh_row(full_name)
-            self.status_label.setText(f"抓取失败 {full_name}：{message}")
+            self.status_label.setText(t("status_fetch_failed", name=full_name, message=message))
         else:
             self.status_label.setText(message)
 
     def _on_rate_limit(self, remaining: int, limit: int, _reset: int) -> None:
-        self._rate_text = f"API 剩余 {remaining}/{limit}"
+        self._rate = (remaining, limit)
+        self._rate_text = t("api_remaining", remaining=remaining, limit=limit)
         self.rate_label.setText(self._rate_text)
 
     def _on_progress(self, done: int, total: int, full_name: str) -> None:
         self.progress_bar.setValue(done)
-        self.status_label.setText(f"正在抓取 ({done}/{total})：{full_name}")
+        self.status_label.setText(t("status_progress", done=done, total=total, name=full_name))
 
     def _on_batch_done(self) -> None:
         if self._pending_jobs:
@@ -1141,50 +1284,47 @@ class MainWindow(QMainWindow):
         header = self.table.horizontalHeader()
         if header.sortIndicatorSection() >= 0:
             self.table.sortItems(header.sortIndicatorSection(), header.sortIndicatorOrder())
-        self.status_label.setText(f"刷新完成 · 共 {len(self.store.items)} 个项目")
+        self.status_label.setText(t("status_fetch_done", n=len(self.store.items)))
 
     # ---------- 其他 ----------
 
     def export_csv(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
-            self, "导出 CSV", "github_projects.csv", "CSV 文件 (*.csv)"
+            self, t("dlg_export_csv"), "github_projects.csv", t("csv_filter")
         )
         if not path:
             return
         try:
-            self.store.export_csv(Path(path))
-            self.status_label.setText(f"已导出到 {path}")
+            self.store.export_csv(
+                Path(path), headers=t_list("csv_headers"), ungrouped_label=t("ungrouped")
+            )
+            self.status_label.setText(t("status_exported", path=path))
         except OSError as exc:
-            QMessageBox.warning(self, "导出失败", str(exc))
+            _warning(self, t("dlg_export_failed"), str(exc))
 
     def open_data_directory(self) -> None:
         if self._busy:
-            QMessageBox.information(self, "正在抓取", "请等待当前抓取完成后再更改数据目录。")
+            _info(self, t("dlg_busy"), t("err_busy_change_dir"))
             return
         dlg = DataDirDialog(self.store.path.parent, self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         target = dlg.chosen_dir
         if target is None:
-            QMessageBox.warning(self, "目录无效", "请输入有效的目录路径。")
+            _warning(self, t("dlg_invalid_dir"), t("err_invalid_dir"))
             return
         if dlg.action == "open":
             if not target.is_dir():
-                QMessageBox.warning(self, "目录不存在", f"目录不存在或不是文件夹：{target}\n若要新建目录，请点「更改目录」。")
+                _warning(self, t("dlg_dir_not_exists"), t("err_dir_not_exists", target=target))
                 return
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
             return
 
         if target.exists() and not target.is_dir():
-            QMessageBox.warning(self, "路径无效", f"「{target}」是文件而不是文件夹。")
+            _warning(self, t("dlg_path_invalid"), t("err_path_is_file", target=target))
             return
         if not target.exists():
-            ok = QMessageBox.question(
-                self,
-                "创建目录",
-                f"「{target}」不存在，是否创建该目录并把 data.json 迁移过去？",
-            )
-            if ok != QMessageBox.StandardButton.Yes:
+            if not _question(self, t("dlg_create_dir"), t("confirm_create_dir", target=target)):
                 return
 
         try:
@@ -1192,13 +1332,10 @@ class MainWindow(QMainWindow):
             dest = target / "data.json"
             self.store.save()
             if dest.exists():
-                ok = QMessageBox.question(
-                    self,
-                    "目标目录已有数据文件",
-                    f"「{dest}」已存在。是否用当前数据覆盖它？\n"
-                    "选择「否」将直接加载目标目录中的现有数据。",
+                overwrite = _question(
+                    self, t("dlg_target_has_data"), t("confirm_overwrite_data", dest=dest)
                 )
-                if ok == QMessageBox.StandardButton.Yes:
+                if overwrite:
                     shutil.copy2(self.store.path, dest)
             else:
                 shutil.copy2(self.store.path, dest)
@@ -1211,24 +1348,15 @@ class MainWindow(QMainWindow):
             self._populate_groups()
             self.set_sidebar_visible(bool(self.store.settings("sidebar_visible", True)))
             self._populate_table()
-            self.status_label.setText(f"数据目录已改为：{target}")
+            self.status_label.setText(t("status_data_dir_changed", path=target))
         except OSError as exc:
-            QMessageBox.warning(self, "更改目录失败", str(exc))
+            _warning(self, t("dlg_change_dir_failed"), str(exc))
 
     def show_logs(self) -> None:
         LogDialog(self._logs, self).exec()
 
     def show_about(self) -> None:
-        QMessageBox.about(
-            self,
-            "关于 GitHub 项目索引",
-            "GitHub 项目索引 v1.0\n\n"
-            "• 左侧分组可随时新增 / 重命名 / 删除\n"
-            "• 点击「作者/项目名称」直达 GitHub 仓库\n"
-            "• Star、当前版本（Release 优先，回退 Tag）、更新日期（最后推送）实时抓取\n"
-            "• 双击「简介」直接编辑，搜索框可检索项目名与简介\n"
-            "• 数据保存在本地 JSON 文件，可在「更多 → 打开数据目录」中打开或更改位置",
-        )
+        QMessageBox.about(self, t("dlg_about_title"), t("about_text"))
 
     def closeEvent(self, event: Any) -> None:
         self.fetch_manager.shutdown()
