@@ -35,7 +35,7 @@ Pre-built binaries are published on the [Releases](https://github.com/microskyne
 | Platform | Asset | How to run |
 | --- | --- | --- |
 | Windows (x86_64) | `GitHubIndexer-windows.exe` (also `.tar.gz`, includes `icon.ico`) | Double-click the `.exe`. Windowed build with an embedded icon and no console window; you can place it on the desktop or in the Start Menu. Windows SmartScreen may warn about an unsigned executable. |
-| macOS (x86_64) | `GitHubIndexer-macos` (also `.tar.gz`, includes `icon.icns`) | Run `chmod +x GitHubIndexer-macos` and launch it. Built on `macos-13` (Intel) with a macOS-standard `.icns` icon; on Apple Silicon it runs via Rosetta 2. If Gatekeeper blocks the unsigned app, run `xattr -d com.apple.quarantine GitHubIndexer-macos`. |
+| macOS (x86_64) | `GitHubIndexer-macos` (also `.tar.gz`, includes `icon.icns`) | Run `chmod +x GitHubIndexer-macos` and launch it. Built on `macos-15-intel` (Intel) with a macOS-standard `.icns` icon; on Apple Silicon it runs via Rosetta 2. If Gatekeeper blocks the unsigned app, run `xattr -d com.apple.quarantine GitHubIndexer-macos`. |
 | Linux (x86_64) | `GitHubIndexer-linux` (also `.tar.gz`, includes `icon.png`) | Run `chmod +x GitHubIndexer-linux` inside a desktop session (X11/Wayland); use the bundled 512×512 `icon.png` for a `.desktop` launcher or AppImage. If Qt runtime libraries are missing, install your distribution's Qt6/XCB packages. |
 
 ## Building from Source
@@ -69,7 +69,7 @@ pyinstaller --noconfirm --onefile --windowed --name GitHubIndexer main.py
 
 All three icon formats (`icon.ico`, `icon.icns`, `icon.png`) can be regenerated from the same drawing with `python make_icon.py`.
 
-The CI workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) runs these builds on `windows-latest`, `macos-13`, and `ubuntu-latest`, then attaches all platform binaries and `.tar.gz` archives to the GitHub Release for the tag. It can also be triggered manually via **Run workflow**.
+The CI workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) runs these builds on `windows-latest`, `macos-15-intel`, and `ubuntu-latest`, then attaches all platform binaries and `.tar.gz` archives to the GitHub Release for the tag. It can also be triggered manually via **Run workflow**.
 
 ## Data Storage
 

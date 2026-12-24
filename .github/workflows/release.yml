@@ -21,7 +21,7 @@ jobs:
             binary: GitHubIndexer-windows.exe
             icon_file: icon.ico
             icon_flag: "--icon icon.ico"
-          - os: macos-13
+          - os: macos-15-intel
             label: macos
             binary: GitHubIndexer-macos
             icon_file: icon.icns
@@ -75,7 +75,11 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Create Release
+      - name: Publish Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes release-assets/*
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" --clobber release-assets/*

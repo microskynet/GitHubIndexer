@@ -17,7 +17,7 @@
 | 平台 | 文件名 | 运行方式 |
 | --- | --- | --- |
 | Windows (x86_64) | `GitHubIndexer-windows.exe`（另附 `.tar.gz`，含 `icon.ico`） | 双击 `.exe` 即可运行；无控制台窗口、内嵌应用图标，可直接放到桌面或开始菜单（未签名程序可能触发 SmartScreen 提示） |
-| macOS (x86_64) | `GitHubIndexer-macos`（另附 `.tar.gz`，含 `icon.icns`） | 执行 `chmod +x GitHubIndexer-macos` 后运行；构建于 `macos-13`（Intel）并内嵌 macOS 标准 `.icns` 图标，Apple Silicon 可通过 Rosetta 2 运行；若被 Gatekeeper 拦截，可执行 `xattr -d com.apple.quarantine GitHubIndexer-macos` |
+| macOS (x86_64) | `GitHubIndexer-macos`（另附 `.tar.gz`，含 `icon.icns`） | 执行 `chmod +x GitHubIndexer-macos` 后运行；构建于 `macos-15-intel`（Intel）并内嵌 macOS 标准 `.icns` 图标，Apple Silicon 可通过 Rosetta 2 运行；若被 Gatekeeper 拦截，可执行 `xattr -d com.apple.quarantine GitHubIndexer-macos` |
 | Linux (x86_64) | `GitHubIndexer-linux`（另附 `.tar.gz`，含 `icon.png`） | 执行 `chmod +x GitHubIndexer-linux` 后在桌面环境（X11/Wayland）中运行；随包附 512×512 `icon.png`，可用于 `.desktop` 启动器或 AppImage；若提示缺少 Qt 运行库，请安装发行版对应的 Qt6/XCB 包 |
 
 ## 从源码运行与打包
@@ -37,7 +37,7 @@ python main.py          # 直接运行源码
 
 三种图标格式（`icon.ico`、`icon.icns`、`icon.png`）均由同一套绘制代码生成，运行 `python make_icon.py` 即可重新生成。
 
-CI 工作流 [`.github/workflows/release.yml`](.github/workflows/release.yml) 会在 `windows-latest`、`macos-13`、`ubuntu-latest` 上执行相同的构建，并将各平台可执行文件与 `.tar.gz` 压缩包一并发布到 GitHub Release；也支持手动触发。
+CI 工作流 [`.github/workflows/release.yml`](.github/workflows/release.yml) 会在 `windows-latest`、`macos-15-intel`、`ubuntu-latest` 上执行相同的构建，并将各平台可执行文件与 `.tar.gz` 压缩包一并发布到 GitHub Release；也支持手动触发。
 
 ## 功能
 
